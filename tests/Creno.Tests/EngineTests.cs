@@ -52,6 +52,15 @@ public class EngineTests
             JoursFeriesQuebec.Annee(annee).Select(f => $"{f.Date:yyyy-MM-dd} {f.Nom}").ToList()), expected);
     }
 
+    /// <summary>Un jour donné est-il férié (report des fins de semaine compris) ? Cas tirés de la liste officielle de la convention collective.</summary>
+    [Test]
+    [MarkdownDataSource("~/Tests/{method}.md")]
+    public async Task EstJourFerie(string jour, Expected expected)
+    {
+        _ = await Verify.Assert(() => Task.FromResult(
+            JoursFeriesQuebec.Est(DateOnly.ParseExact(jour, "yyyy-MM-dd")).ToString().ToLowerInvariant()), expected);
+    }
+
     /// <summary>Import d'agents : lecture d'une liste brute de courriels collée (« ; », lignes, champ « À » d'Outlook).</summary>
     [Test]
     [MarkdownDataSource("~/Tests/{method}.md")]
