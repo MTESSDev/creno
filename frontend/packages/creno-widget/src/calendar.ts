@@ -43,13 +43,13 @@ export function comparerMois(a: string, b: string): number {
 }
 
 /**
- * Semaines complètes (lundi -> dimanche) couvrant le mois. Toujours 6 semaines si `toujoursSixSemaines`,
+ * Semaines complètes (dimanche -> samedi) couvrant le mois. Toujours 6 semaines si `toujoursSixSemaines`,
  * pour éviter que le widget change de hauteur d'un mois à l'autre.
  */
 export function grilleMois(cle: string, toujoursSixSemaines = true): JourGrille[][] {
   const [annee, mois] = parseMois(cle)
   const premier = new Date(Date.UTC(annee, mois - 1, 1))
-  const decalage = (premier.getUTCDay() + 6) % 7 // lundi = 0
+  const decalage = premier.getUTCDay() // dimanche = 0 : la semaine du calendrier commence le dimanche
   const debut = Date.UTC(annee, mois - 1, 1 - decalage)
   const joursDuMois = new Date(Date.UTC(annee, mois, 0)).getUTCDate()
   const nbSemaines = toujoursSixSemaines ? 6 : Math.ceil((decalage + joursDuMois) / 7)
@@ -123,7 +123,8 @@ export function libelleJourCourt(jour: string): string {
   return texte.charAt(0).toUpperCase() + texte.slice(1)
 }
 
+/** En-têtes des colonnes du calendrier, dans l'ordre de la grille : la semaine commence le dimanche. */
 export const JOURS_SEMAINE: { court: string; long: string }[] = [
-  { court: 'lun.', long: 'lundi' }, { court: 'mar.', long: 'mardi' }, { court: 'mer.', long: 'mercredi' },
-  { court: 'jeu.', long: 'jeudi' }, { court: 'ven.', long: 'vendredi' }, { court: 'sam.', long: 'samedi' }, { court: 'dim.', long: 'dimanche' },
+  { court: 'dim.', long: 'dimanche' }, { court: 'lun.', long: 'lundi' }, { court: 'mar.', long: 'mardi' },
+  { court: 'mer.', long: 'mercredi' }, { court: 'jeu.', long: 'jeudi' }, { court: 'ven.', long: 'vendredi' }, { court: 'sam.', long: 'samedi' },
 ]

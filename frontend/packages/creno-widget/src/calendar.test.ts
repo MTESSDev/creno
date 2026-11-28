@@ -1,22 +1,38 @@
 // Tests du calendrier : `npm test -w @creno/widget` (node:test, sans dépendance).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ajouterMois, grilleMois, jourLocal, minuitLocalUtc, plageDuMois } from './calendar.ts'
+import { ajouterMois, grilleMois, JOURS_SEMAINE, jourLocal, minuitLocalUtc, plageDuMois } from './calendar.ts'
 
-test('grilleMois : décembre 2026 commence un mardi, semaines lundi -> dimanche', () => {
+test('grilleMois : décembre 2026 commence un mardi, semaines dimanche -> samedi', () => {
   const g = grilleMois('2026-12')
   assert.equal(g.length, 6)
-  assert.deepEqual(g[0]!.map((j) => j.jour), ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'])
+  assert.deepEqual(g[0]!.map((j) => j.jour), ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'])
   assert.equal(g[0]![0]!.dansLeMois, false)
-  assert.equal(g[0]![1]!.dansLeMois, true)
+  assert.equal(g[0]![1]!.dansLeMois, false)
+  assert.equal(g[0]![2]!.dansLeMois, true)
   assert.equal(g.flat().filter((j) => j.dansLeMois).length, 31)
 })
 
-test('grilleMois : février 2026 commence un dimanche -> le lundi précédent ouvre la première semaine', () => {
+test('grilleMois : février 2026 commence un dimanche -> il ouvre directement la première semaine (4 semaines)', () => {
   const g = grilleMois('2026-02', false)
-  assert.equal(g[0]![0]!.jour, '2026-01-26')
-  assert.equal(g[0]![6]!.jour, '2026-02-01')
-  assert.equal(g.length, 5)
+  assert.equal(g[0]![0]!.jour, '2026-02-01')
+  assert.equal(g[0]![0]!.dansLeMois, true)
+  assert.equal(g[0]![6]!.jour, '2026-02-07')
+  assert.equal(g.length, 4)
+})
+
+test('grilleMois : chaque semaine commence un dimanche et finit un samedi', () => {
+  for (const mois of ['2026-01', '2026-03', '2026-08', '2026-11', '2026-12']) {
+    for (const semaine of grilleMois(mois)) {
+      assert.equal(new Date(`${semaine[0]!.jour}T00:00:00Z`).getUTCDay(), 0, `${mois} : ${semaine[0]!.jour}`)
+      assert.equal(new Date(`${semaine[6]!.jour}T00:00:00Z`).getUTCDay(), 6, `${mois} : ${semaine[6]!.jour}`)
+    }
+  }
+})
+
+test('JOURS_SEMAINE : la première colonne est le dimanche', () => {
+  assert.equal(JOURS_SEMAINE[0]!.long, 'dimanche')
+  assert.equal(JOURS_SEMAINE[6]!.long, 'samedi')
 })
 
 test('ajouterMois : passage d\'année dans les deux sens', () => {
