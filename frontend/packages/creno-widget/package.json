@@ -1,0 +1,16 @@
+{
+  "name": "@creno/widget",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Web Component <creno-widget> : prise de rendez-vous, à intégrer dans un portail (page hôte avec UTD 5.1).",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test src/calendar.test.ts"
+  },
+  "dependencies": {
+    "@creno/shared": "*",
+    "vue": "^3.5.46"
+  }
+}

@@ -1,0 +1,14 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/Creno.Api/Creno.Api.csproj" />
+    <Project Path="src/Creno.DemoPortalBff/Creno.DemoPortalBff.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Creno.Tests/Creno.Tests.csproj" />
+  </Folder>
+</Solution>

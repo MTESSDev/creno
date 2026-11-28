@@ -1,0 +1,90 @@
+/* CSS du site : chargé après celui d'UTD. Uniquement ce qu'UTD ne fournit pas (jauges et barres de répartition). */
+
+.creno-barre-outils {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    align-items: flex-end;
+    margin: 16px 0 24px;
+}
+
+.creno-barre-outils > * { margin: 0; }
+
+.creno-chiffre-cle { font-size: 1.5rem; font-weight: 700; }
+
+/* Jauge de charge : remplissage + repère du seuil de débordement. Le sens est aussi porté par le texte voisin. */
+.creno-jauge {
+    position: relative;
+    height: 12px;
+    margin: 8px 0;
+    border-radius: 4px;
+    background: var(--gris-clair);
+}
+
+.creno-jauge-remplissage {
+    display: block;
+    height: 100%;
+    max-width: 100%;
+    border-radius: 4px;
+    background: var(--bleu-moyen);
+}
+
+.creno-jauge.approche .creno-jauge-remplissage { background: var(--jaune-fonce); }
+.creno-jauge.atteint .creno-jauge-remplissage,
+.creno-jauge.plein .creno-jauge-remplissage { background: var(--rouge); }
+
+.creno-jauge-seuil {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--gris-fonce);
+}
+
+/* Barres de répartition (une seule série : une seule teinte) ; la valeur est toujours écrite à côté. */
+.creno-barre {
+    min-width: 120px;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--gris-pale);
+}
+
+.creno-barre > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 4px;
+    background: var(--bleu-moyen);
+}
+
+.creno-ligne-agent { align-items: center; }
+
+.creno-liste-cibles { margin: 8px 0 16px; padding-left: 24px; }
+.creno-liste-cibles li { margin-bottom: 8px; }
+.creno-liste-cibles .utd-btn { margin-left: 8px; }
+
+.creno-pastille-ligne { display: inline-block; margin-left: 8px; }
+
+.creno-liste-simple { margin: 0; padding: 0; list-style: none; }
+.creno-liste-simple li { margin: 0 0 4px; }
+
+/* Barre de recherche d'une liste d'agents */
+.creno-filtres { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; margin: 8px 0 16px; }
+.creno-filtres > * { margin: 0; }
+
+/* Libellé conservé pour les technologies d'assistance mais masqué à l'écran (champ de tableau). */
+.creno-libelle-masque > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Champs dans les cellules d'un tableau : pas de marge qui gonfle la hauteur des lignes. */
+.utd-table utd-champ-form { margin: 0; }
+.utd-table td, .utd-table th { vertical-align: middle; }

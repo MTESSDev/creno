@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Créno — Gestion des rendez-vous</title>
+    <!-- UTD : %VITE_UTD_BASE% = dossier « dist » d'UTD (css/ fonts/ images/ js/ côte à côte). Voir frontend/README.md. -->
+    <link rel="preload" as="font" href="%VITE_UTD_BASE%/fonts/open-sans-variable-latin.woff2" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" as="font" href="%VITE_UTD_BASE%/fonts/roboto-variable-latin.woff2" type="font/woff2" crossorigin="anonymous">
+    <link rel="preload" as="font" href="%VITE_UTD_BASE%/fonts/utd-material-symbols-rounded-composants.woff2" type="font/woff2" crossorigin="anonymous">
+    <link rel="stylesheet" href="%VITE_UTD_BASE%/css/utd-webcomponents.min.css">
+    <!-- CSS du site : après celui d'UTD -->
+    <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+    <div id="app"></div>
+    <!-- UTD : un seul <script src> classique (jamais un import de bundler), chargé avant l'application. -->
+    <script src="%VITE_UTD_BASE%/js/utd-webcomponents.min.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
