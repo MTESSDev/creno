@@ -28,7 +28,7 @@ public sealed class RetirerAgents : IEndpoint
         if (!v.IsValid) return v.ToResult();
         if (!await ProfilScope.ExisteAsync(db, equipeId, profilId, ct)) return ProfilScope.NonTrouve();
 
-        var retires = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ids.Contains(ap.AgentId)).ExecuteDeleteAsync(ct);
+        var retires = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ids.Contains(ap.AgentId)).SupprimerAsync(db, ct);
         return Results.Ok(new Response(retires));
     }
 }
@@ -44,7 +44,7 @@ public sealed class RetirerAgent : IEndpoint
     private static async Task<IResult> HandleAsync(int equipeId, int profilId, int agentId, CrenoDbContext db, CancellationToken ct)
     {
         if (!await ProfilScope.ExisteAsync(db, equipeId, profilId, ct)) return ProfilScope.NonTrouve();
-        var retires = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ap.AgentId == agentId).ExecuteDeleteAsync(ct);
+        var retires = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ap.AgentId == agentId).SupprimerAsync(db, ct);
         return retires == 0
             ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Ressource introuvable", detail: "Cet agent n'est pas affecté à ce profil.")
             : Results.NoContent();

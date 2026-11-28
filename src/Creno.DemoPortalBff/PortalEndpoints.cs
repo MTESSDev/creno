@@ -40,7 +40,7 @@ public static class PortalEndpoints
     {
         if (demoActive) MapDemoSession(app);
 
-        var creno = app.MapGroup("/portal-bff/creno").RequireAuthorization();
+        var creno = app.MapGroup("/creno").RequireAuthorization();
         creno.AddEndpointFilter(async (ctx, next) =>
         {
             var http = ctx.HttpContext;
@@ -100,7 +100,7 @@ public static class PortalEndpoints
 
     private static void MapDemoSession(IEndpointRouteBuilder app)
     {
-        var demo = app.MapGroup("/portal-bff");
+        var demo = app.MapGroup("");
 
         demo.MapGet("/session", (ClaimsPrincipal user) => Results.Ok(new
         {

@@ -6,3 +6,19 @@ dist/
 .vs/
 appsettings.Local.json
 .env.local
+
+# Sorties de publication (scripts/publier-chloe.ps1) et archives
+artifacts/
+publish/
+*.zip
+
+# Secrets générés sur le serveur (clé API, etc.)
+appsettings.Production.json
+
+# Binaires et journaux
+*.dll
+*.exe
+*.pdb
+*.log
+.vite/
+TestResults/

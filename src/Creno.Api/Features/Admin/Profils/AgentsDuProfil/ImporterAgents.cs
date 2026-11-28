@@ -74,7 +74,7 @@ public sealed class ImporterAgents : IEndpoint
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             if (aRetirer.Count > 0)
-                await db.AgentProfils.Where(ap => ap.ProfilId == profilId && aRetirer.Contains(ap.AgentId)).ExecuteDeleteAsync(ct);
+                await db.AgentProfils.Where(ap => ap.ProfilId == profilId && aRetirer.Contains(ap.AgentId)).SupprimerAsync(db, ct);
             db.AgentProfils.AddRange(aAjouter.Select(id => new AgentProfil { ProfilId = profilId, AgentId = id, Priorite = request.Priorite }));
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

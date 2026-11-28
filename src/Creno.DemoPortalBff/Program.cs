@@ -1,5 +1,6 @@
 using Creno.DemoPortalBff;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,7 +32,27 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();
 
+// Derrière un reverse proxy qui termine le TLS (nginx, IIS) : le BFF ne voit que du HTTP. On fait confiance à X-Forwarded-Proto / -For
+// (le cookie de session est alors marqué « Secure »). À activer seulement si le BFF n'est joignable QUE par ce proxy.
+var faireConfianceAuProxy = builder.Configuration.GetValue<bool>("Portal:FaireConfianceAuxEnTetesProxy");
+if (faireConfianceAuProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
+
 var app = builder.Build();
+
+if (faireConfianceAuProxy) app.UseForwardedHeaders();
+
+// Les routes du BFF sont écrites sans préfixe ; le préfixe public « /portal-bff » est retiré ici (cas de `vite` et des tests, où la requête
+// arrive avec le préfixe). Hébergé comme application IIS sous /portal-bff, IIS fournit déjà ce préfixe : il n'est alors pas répété.
+app.UsePathBase("/portal-bff");
+app.UseRouting();
 
 app.UseExceptionHandler();
 app.UseAuthentication();

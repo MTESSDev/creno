@@ -20,8 +20,18 @@ public sealed class ModifierPrioriteAgent : IEndpoint
         if (!v.IsValid) return v.ToResult();
         if (!await ProfilScope.ExisteAsync(db, equipeId, profilId, ct)) return ProfilScope.NonTrouve();
 
-        var modifies = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ap.AgentId == agentId)
-            .ExecuteUpdateAsync(s => s.SetProperty(ap => ap.Priorite, request.Priorite), ct);
+        int modifies;
+        if (db.Database.IsRelational())
+        {
+            modifies = await db.AgentProfils.Where(ap => ap.ProfilId == profilId && ap.AgentId == agentId)
+                .ExecuteUpdateAsync(s => s.SetProperty(ap => ap.Priorite, request.Priorite), ct);
+        }
+        else
+        {
+            var ligne = await db.AgentProfils.FirstOrDefaultAsync(ap => ap.ProfilId == profilId && ap.AgentId == agentId, ct);
+            if (ligne is not null) { ligne.Priorite = request.Priorite; await db.SaveChangesAsync(ct); }
+            modifies = ligne is null ? 0 : 1;
+        }
         return modifies == 0
             ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Ressource introuvable", detail: "Cet agent n'est pas affecté à ce profil.")
             : Results.NoContent();

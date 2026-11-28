@@ -39,7 +39,11 @@ public static class AgentQueries
     /// <summary>Recherche par nom ou courriel (insensible à la casse et aux accents selon la collation de la base) et filtre par bureau.</summary>
     public static IQueryable<Agent> Filtrer(this IQueryable<Agent> agents, ListeQuery q)
     {
-        if (q.Terme is { } terme) agents = agents.Where(a => a.NomComplet.Contains(terme) || a.EntraUserId.Contains(terme));
+        if (q.Terme is { } terme)
+        {
+            var motif = $"%{terme.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[")}%";
+            agents = agents.Where(a => EF.Functions.Like(a.NomComplet, motif, "\\") || EF.Functions.Like(a.EntraUserId, motif, "\\"));
+        }
         if (q.BureauId is { } bureauId) agents = agents.Where(a => a.BureauId == bureauId);
         return agents;
     }

@@ -44,7 +44,7 @@ public sealed class AffecterAgents : IEndpoint
                 detail: $"Agent(s) introuvable(s) : {string.Join(", ", inconnus)}.");
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.AgentProfils.Where(ap => ap.ProfilId == profilId).ExecuteDeleteAsync(ct);
+        await db.AgentProfils.Where(ap => ap.ProfilId == profilId).SupprimerAsync(db, ct);
         db.AgentProfils.AddRange(affectations!.Select(a => new AgentProfil { ProfilId = profilId, AgentId = a.AgentId, Priorite = a.Priorite }));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

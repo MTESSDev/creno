@@ -22,7 +22,11 @@ public sealed class AuthOptions
 {
     public const string Section = "Auth";
 
-    /// <summary><c>Dev</c> : clé API + en-tête d'utilisateur simulé (développement seulement). <c>Entra</c> : JWT Bearer Entra ID.</summary>
+    /// <summary>
+    /// <c>Dev</c> : clé API + en-tête d'utilisateur simulé (développement seulement).
+    /// <c>ApiKey</c> : clé API pour l'API de réservation (appelée par le BFF d'un portail) ; l'administration (<c>/api/admin/*</c>) est DÉSACTIVÉE.
+    /// <c>Entra</c> : JWT Bearer Entra ID.
+    /// </summary>
     public string Mode { get; set; } = "Entra";
 
     public List<ApiKeyEntry> ApiKeys { get; set; } = [];
@@ -49,6 +53,7 @@ public static class AuthExtensions
 
     /// <summary>
     /// Mode <c>Dev</c> : <c>X-Api-Key</c> pour <c>/api/*</c>, <c>X-Dev-User: upn</c> pour <c>/api/admin/*</c>.
+    /// Mode <c>ApiKey</c> : <c>X-Api-Key</c> (clé longue, fournie par la configuration du serveur) ; aucune route d'administration.
     /// Mode <c>Entra</c> : JWT Bearer ; le rôle <c>Creno.Booking</c> ouvre l'API de réservation, un jeton d'utilisateur ouvre le dashboard.
     /// </summary>
     public static IServiceCollection AddCrenoAuth(this IServiceCollection services, IConfiguration configuration, IHostEnvironment env)
@@ -57,6 +62,7 @@ public static class AuthExtensions
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.Section));
 
         var dev = options.Mode.Equals("Dev", StringComparison.OrdinalIgnoreCase);
+        var cleSeulement = options.Mode.Equals("ApiKey", StringComparison.OrdinalIgnoreCase);
         if (dev && !env.IsDevelopment())
             throw new InvalidOperationException("Auth:Mode=Dev est réservé à l'environnement Development.");
 
@@ -68,6 +74,18 @@ public static class AuthExtensions
             services.AddAuthorizationBuilder()
                 .AddPolicy(Policies.Booking, p => p.AddAuthenticationSchemes(ApiKeyScheme).RequireAuthenticatedUser())
                 .AddPolicy(Policies.Admin, p => p.AddAuthenticationSchemes(DevUserScheme).RequireAuthenticatedUser());
+        }
+        else if (cleSeulement)
+        {
+            // Une clé faible ou absente rendrait l'API de réservation publique : on refuse de démarrer.
+            if (options.ApiKeys.Count == 0 || options.ApiKeys.Any(k => string.IsNullOrWhiteSpace(k.Name) || k.Key.Length < 24))
+                throw new InvalidOperationException("Auth:ApiKeys est obligatoire en mode ApiKey (Name et Key d'au moins 24 caractères).");
+
+            auth.AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyScheme, null);
+            services.AddAuthorizationBuilder()
+                .AddPolicy(Policies.Booking, p => p.AddAuthenticationSchemes(ApiKeyScheme).RequireAuthenticatedUser())
+                // Administration désactivée : aucune identité ne la satisfait (403 / 401), même avec une clé valide.
+                .AddPolicy(Policies.Admin, p => p.AddAuthenticationSchemes(ApiKeyScheme).RequireAssertion(_ => false));
         }
         else
         {

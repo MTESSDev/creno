@@ -50,7 +50,7 @@ public sealed class ModifierBureauConfig : IEndpoint
         config.Actif = request.Actif;
 
         // Suppression puis réinsertion : évite les violations transitoires de l'unicité (équipe, source, ordre) lors d'un réordonnancement.
-        await db.BureauDebordements.Where(d => d.EquipeId == equipeId && d.BureauSourceId == bureauId).ExecuteDeleteAsync(ct);
+        await db.BureauDebordements.Where(d => d.EquipeId == equipeId && d.BureauSourceId == bureauId).SupprimerAsync(db, ct);
         db.BureauDebordements.AddRange(cibles.Select((cibleId, i) => new BureauDebordement
         {
             EquipeId = equipeId, BureauSourceId = bureauId, BureauCibleId = cibleId, Ordre = i + 1,
