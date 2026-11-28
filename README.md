@@ -8,7 +8,7 @@ Plateforme de réservation (remplace Microsoft Bookings) : .NET 10, SQL Server, 
 > - **Plusieurs équipes (lignes d'affaires) sur les mêmes bureaux et les mêmes agents** : chaque gestionnaire ne voit et ne modifie que son équipe, tandis que le calendrier Outlook de l'agent reste la seule source de vérité, pour éviter les doubles réservations entre équipes.
 > - **Gestion de la charge par bureau** : capacité par jour, seuil de débordement et règles de proximité propres à chaque équipe, avec bascule automatique vers un bureau voisin, annoncée clairement au citoyen avant la confirmation.
 > - **Bureaux de Montréal et des Îles-de-la-Madeleine** : les heures d'ouverture suivent le fuseau de chaque bureau (heure de l'Est ou de l'Atlantique), changements d'heure compris.
-> - **Rendez-vous virtuels dans l'environnement Microsoft 365** : événement Outlook et rencontre Teams créés directement dans le calendrier de l'agent, sans copie de données ailleurs.
+> - **Rendez-vous virtuels ou en personne** : chaque profil offre un mode (ou les deux, au choix du citoyen). Virtuel : événement Outlook et rencontre Teams créés directement dans le calendrier de l'agent, sans copie de données ailleurs. En personne : adresse du bureau dans l'événement et à la confirmation ; le citoyen n'est jamais redirigé vers un autre bureau, car le débordement ne s'applique qu'au virtuel.
 > - **Aucun accès public direct** : le citoyen passe par le portail de l'organisation, dont le serveur (BFF) porte l'authentification et l'identité ; le widget n'a ni secret ni accès à l'API.
 > - **Interface au système de design gouvernemental (UTD)**, pour une apparence et une accessibilité cohérentes avec les autres services en ligne.
 > - **Hors portée volontaire** : l'envoi des courriels et des rappels et la synchronisation avec les systèmes internes sont laissés à un orchestrateur externe.
@@ -25,7 +25,7 @@ Plateforme de réservation (remplace Microsoft Bookings) : .NET 10, SQL Server, 
 
 ### Widget `<creno-widget>` (portail du client)
 
-Trois volets inspirés des outils de prise de rendez-vous en ligne : informations (durée, mode virtuel, fuseau), calendrier du mois avec les jours disponibles en surbrillance, puis les heures du jour. Les couleurs et composants sont ceux d'UTD.
+Trois volets inspirés des outils de prise de rendez-vous en ligne : informations (durée, mode virtuel ou en personne avec l'adresse, fuseau), calendrier du mois avec les jours disponibles en surbrillance, puis les heures du jour. Les couleurs et composants sont ceux d'UTD.
 
 ![Widget : calendrier et heures du jour](docs/images/widget-calendrier.png)
 

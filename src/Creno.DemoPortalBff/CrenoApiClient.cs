@@ -43,12 +43,13 @@ public sealed record UpstreamResponse(int Status, string ContentType, string Bod
 /// <summary>Client typé de Creno.Api : ajoute la clé API (par <c>DefaultRequestHeaders</c>) et convertit les pannes réseau en 503.</summary>
 public sealed class CrenoApiClient(HttpClient http, IOptions<CrenoOptions> options, ILogger<CrenoApiClient> logger)
 {
-    public Task<UpstreamResponse> GetDisponibilitesAsync(string equipeCode, string profilCode, string bureauCode, string debut, string fin, CancellationToken ct)
+    public Task<UpstreamResponse> GetDisponibilitesAsync(string equipeCode, string profilCode, string bureauCode, string debut, string fin, string? mode, CancellationToken ct)
     {
         var query = new Dictionary<string, string?>
         {
             ["equipeCode"] = equipeCode, ["profilCode"] = profilCode, ["bureauCode"] = bureauCode, ["debut"] = debut, ["fin"] = fin,
         };
+        if (!string.IsNullOrWhiteSpace(mode)) query["mode"] = mode; // « virtuel » ou « enPersonne » : l'API refuse toute autre valeur
         var qs = string.Join('&', query.Select(kv => $"{kv.Key}={Uri.EscapeDataString(kv.Value ?? "")}"));
         return SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/api/disponibilites?{qs}"), ct);
     }

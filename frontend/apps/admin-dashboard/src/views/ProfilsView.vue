@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, type Profil } from '@creno/shared'
+import { ApiError, type ModeRencontre, type Profil } from '@creno/shared'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { avecTraitement, notifier, notifierErreur } from '../notify'
@@ -32,9 +32,16 @@ interface FormulaireProfil {
   bufferAvantMinutes: number
   bufferApresMinutes: number
   actif: boolean
+  virtuel: boolean
+  enPersonne: boolean
 }
 
-const vide = (): FormulaireProfil => ({ id: null, code: '', nom: '', dureeMinutes: 30, bufferAvantMinutes: 0, bufferApresMinutes: 0, actif: true })
+const vide = (): FormulaireProfil => ({ id: null, code: '', nom: '', dureeMinutes: 30, bufferAvantMinutes: 0, bufferApresMinutes: 0, actif: true, virtuel: true, enPersonne: false })
+
+const libelleModes = (modes: ModeRencontre[]): string =>
+  modes.map((m) => (m === 'enPersonne' ? 'En personne' : 'Virtuel (Teams)')).join(' ou ')
+
+const modesDuFormulaire = (f: FormulaireProfil): ModeRencontre[] => [...(f.virtuel ? ['virtuel' as const] : []), ...(f.enPersonne ? ['enPersonne' as const] : [])]
 const formulaire = ref<FormulaireProfil>(vide())
 const erreursChamps = ref<Record<string, string>>({})
 const enCreation = computed(() => formulaire.value.id === null)
@@ -46,7 +53,7 @@ function nouveauProfil(): void {
 }
 
 function modifierProfil(p: Profil): void {
-  formulaire.value = { id: p.id, code: p.code, nom: p.nom, dureeMinutes: p.dureeMinutes, bufferAvantMinutes: p.bufferAvantMinutes, bufferApresMinutes: p.bufferApresMinutes, actif: p.actif }
+  formulaire.value = { id: p.id, code: p.code, nom: p.nom, dureeMinutes: p.dureeMinutes, bufferAvantMinutes: p.bufferAvantMinutes, bufferApresMinutes: p.bufferApresMinutes, actif: p.actif, virtuel: p.modes.includes('virtuel'), enPersonne: p.modes.includes('enPersonne') }
   erreursChamps.value = {}
   window.utd.dialogue.afficher('dialogueProfil')
 }
@@ -59,6 +66,7 @@ function valider(): boolean {
   if (!Number.isInteger(f.dureeMinutes) || f.dureeMinutes < 5 || f.dureeMinutes > 480) e.dureeMinutes = 'La durée doit être entre 5 et 480 minutes.'
   if (!Number.isInteger(f.bufferAvantMinutes) || f.bufferAvantMinutes < 0 || f.bufferAvantMinutes > 120) e.bufferAvantMinutes = 'Entre 0 et 120 minutes.'
   if (!Number.isInteger(f.bufferApresMinutes) || f.bufferApresMinutes < 0 || f.bufferApresMinutes > 120) e.bufferApresMinutes = 'Entre 0 et 120 minutes.'
+  if (!f.virtuel && !f.enPersonne) e.modes = 'Choisissez au moins un mode de rencontre.'
   erreursChamps.value = e
   return Object.keys(e).length === 0
 }
@@ -69,8 +77,8 @@ async function enregistrerProfil(evenement: Event): Promise<void> {
   try {
     await avecTraitement(evenement, async () => {
       const api = equipe.apiEquipe()
-      if (f.id === null) await api.creerProfil({ code: f.code, nom: f.nom.trim(), dureeMinutes: f.dureeMinutes, bufferAvantMinutes: f.bufferAvantMinutes, bufferApresMinutes: f.bufferApresMinutes, actif: f.actif })
-      else await api.modifierProfil(f.id, { nom: f.nom.trim(), dureeMinutes: f.dureeMinutes, bufferAvantMinutes: f.bufferAvantMinutes, bufferApresMinutes: f.bufferApresMinutes, actif: f.actif })
+      if (f.id === null) await api.creerProfil({ code: f.code, nom: f.nom.trim(), dureeMinutes: f.dureeMinutes, bufferAvantMinutes: f.bufferAvantMinutes, bufferApresMinutes: f.bufferApresMinutes, actif: f.actif, modes: modesDuFormulaire(f) })
+      else await api.modifierProfil(f.id, { nom: f.nom.trim(), dureeMinutes: f.dureeMinutes, bufferAvantMinutes: f.bufferAvantMinutes, bufferApresMinutes: f.bufferApresMinutes, actif: f.actif, modes: modesDuFormulaire(f) })
     })
     window.utd.dialogue.masquer('dialogueProfil')
     notifier('positif', enCreation.value ? 'Le profil a été créé.' : 'Le profil a été modifié.', 'Enregistré')
@@ -78,7 +86,7 @@ async function enregistrerProfil(evenement: Event): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && (e.status === 400 || e.status === 409)) {
       const champs: Record<string, string> = {}
-      for (const [champ, cleChamp] of [['Code', 'code'], ['Nom', 'nom'], ['DureeMinutes', 'dureeMinutes'], ['BufferAvantMinutes', 'bufferAvantMinutes'], ['BufferApresMinutes', 'bufferApresMinutes']] as const) {
+      for (const [champ, cleChamp] of [['Code', 'code'], ['Nom', 'nom'], ['DureeMinutes', 'dureeMinutes'], ['BufferAvantMinutes', 'bufferAvantMinutes'], ['BufferApresMinutes', 'bufferApresMinutes'], ['Modes', 'modes']] as const) {
         const messages = e.fieldErrors(champ)
         if (messages.length) champs[cleChamp] = messages.join(' ')
       }
@@ -110,7 +118,7 @@ function fermer(id: string): void {
     <caption class="utd-sr-only">Profils de l'équipe</caption>
     <thead>
       <tr>
-        <th>Code</th><th>Nom</th><th class="utd-align-right">Durée</th><th class="utd-align-right">Marges (avant / après)</th><th>État</th><th class="utd-align-right">Agents</th>
+        <th>Code</th><th>Nom</th><th class="utd-align-right">Durée</th><th class="utd-align-right">Marges (avant / après)</th><th>Modes de rencontre</th><th>État</th><th class="utd-align-right">Agents</th>
         <th><span class="utd-sr-only">Actions</span></th>
       </tr>
     </thead>
@@ -120,6 +128,7 @@ function fermer(id: string): void {
         <td>{{ p.nom }}</td>
         <td class="utd-align-right utd-no-wrap">{{ p.dureeMinutes }} min</td>
         <td class="utd-align-right utd-no-wrap">{{ p.bufferAvantMinutes }} / {{ p.bufferApresMinutes }} min</td>
+        <td>{{ libelleModes(p.modes) }}</td>
         <td><span class="utd-pastille" :class="p.actif ? 'vert' : 'rouge'">{{ p.actif ? 'Actif' : 'Inactif' }}</span></td>
         <td class="utd-align-right">{{ p.nbAgents }}</td>
         <td class="utd-no-wrap">
@@ -156,6 +165,16 @@ function fermer(id: string): void {
         </utd-champ-form>
       </div>
     </div>
+    <utd-champ-form libelle="Modes de rencontre offerts au client" obligatoire="true" precision="Cochez les deux pour laisser le client choisir. En personne : à l'adresse du bureau, sans débordement vers un autre bureau." :invalide="String(!!erreursChamps.modes)" :message-erreur="erreursChamps.modes ?? ''">
+      <label>
+        <input v-model="formulaire.virtuel" type="checkbox">
+        <span>Virtuel (réunion Microsoft Teams)</span>
+      </label>
+      <label>
+        <input v-model="formulaire.enPersonne" type="checkbox">
+        <span>En personne</span>
+      </label>
+    </utd-champ-form>
     <utd-champ-form format="commutateur">
       <label>
         <input v-model="formulaire.actif" type="checkbox">

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Creno.Api.Common.Data;
+using Creno.Api.Common.Scheduling;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ public class ApiMemoireTests
             b.UseSetting("Auth:ApiKeys:0:Key", Cle);
             b.UseSetting("Graph:UseFake", "true");
             b.UseSetting("Graph:Fake:BlocsOccupesSimules", "false"); // agents libres : résultats déterministes
+            b.UseSetting("Database:DemoJoursOuvrables", "0");        // pas de rendez-vous étalés : tous les agents partent à égalité
         });
     }
 
@@ -168,6 +170,130 @@ public class ApiMemoireTests
                 await Assert.That(liste[i].DebutUtc >= liste[i - 1].FinUtc).IsTrue(); // aucun chevauchement pour un même agent
         }
         await Assert.That(actifs.Count(r => r.ClientReferenceExterne.StartsWith("CLI-P"))).IsEqualTo(succes);
+    }
+
+    private static string DisposMode(string profil, string mode, string bureau = "001", int jours = 10)
+        => Dispos(profil, bureau, jours) + (mode.Length == 0 ? "" : $"&mode={mode}");
+
+    [Test]
+    public async Task Aucun_creneau_nest_propose_un_jour_ferie_du_gouvernement_du_Quebec()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+
+        // Prochain jour férié qui tombe en semaine, au-delà du délai minimum.
+        var jourMontreal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Toronto")).DateTime);
+        var ferie = Enumerable.Range(3, 400).Select(n => jourMontreal.AddDays(n))
+            .First(j => JoursFeriesQuebec.Est(j) && j.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
+        var debut = ferie.AddDays(-3).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var fin = ferie.AddDays(3).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+        var dispos = await client.GetFromJsonAsync<JsonNode>(
+            $"/api/disponibilites?equipeCode=EQUIPE_A&profilCode=OE&bureauCode=001&mode=enPersonne&debut={debut:yyyy-MM-ddTHH:mm:ss}Z&fin={fin:yyyy-MM-ddTHH:mm:ss}Z");
+        var joursOuverts = dispos!["creneaux"]!.AsArray()
+            .Select(c => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.Parse((string)c!["debutUtc"]!), TimeZoneInfo.FindSystemTimeZoneById("America/Toronto")).DateTime))
+            .Distinct().ToList();
+
+        await Assert.That(joursOuverts.Count).IsGreaterThan(0);        // les autres jours de la semaine restent ouverts
+        await Assert.That(joursOuverts.Contains(ferie)).IsFalse();      // mais pas le jour férié (ex. Noël, Fête nationale)
+
+        // Réserver ce jour-là est aussi refusé : l'heure n'est plus un créneau valide.
+        var tentative = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            equipeCode = "EQUIPE_A", profilCode = "OE", bureauCode = "001", mode = "enPersonne",
+            debutUtc = ferie.ToDateTime(new TimeOnly(15, 0), DateTimeKind.Utc),
+            clientReferenceExterne = "CLI-F1", clientNom = "Client Test", clientCourriel = "test@exemple.test",
+        });
+        await Assert.That(tentative.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task Un_profil_en_personne_seulement_retourne_ladresse_du_bureau_et_aucun_debordement()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+
+        var dispos = await client.GetFromJsonAsync<JsonNode>(DisposMode("ORIENTATION", ""));
+
+        await Assert.That((string)dispos!["mode"]!).IsEqualTo("enPersonne");
+        await Assert.That(dispos["modesPermis"]!.AsArray().Select(m => (string)m!).ToArray()).IsEquivalentTo(new[] { "enPersonne" });
+        await Assert.That((string?)dispos["bureauDemande"]!["adresse"]).Contains("Sainte-Catherine");
+        var creneaux = dispos["creneaux"]!.AsArray();
+        await Assert.That(creneaux.Count).IsGreaterThan(0);
+        await Assert.That(creneaux.All(c => (string)c!["bureauAssigne"]!["code"]! == "001" && !c["estDebordement"]!.GetValue<bool>())).IsTrue();
+    }
+
+    [Test]
+    public async Task En_personne_le_client_nest_jamais_envoye_dans_un_bureau_voisin_meme_quand_le_bureau_est_plein()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+
+        // OE au bureau 001 : la charge de démonstration (7/8) atteint le seuil, donc le virtuel déborde vers 342 ou 215...
+        var virtuel = await client.GetFromJsonAsync<JsonNode>(DisposMode("OE", "virtuel"));
+        await Assert.That(virtuel!["creneaux"]!.AsArray().Any(c => c!["estDebordement"]!.GetValue<bool>())).IsTrue();
+
+        // ... mais en personne, jamais : seul le bureau demandé peut recevoir.
+        var enPersonne = await client.GetFromJsonAsync<JsonNode>(DisposMode("OE", "enPersonne"));
+        await Assert.That(enPersonne!["creneaux"]!.AsArray().All(c => !c!["estDebordement"]!.GetValue<bool>() && (string)c["bureauAssigne"]!["code"]! == "001")).IsTrue();
+    }
+
+    [Test]
+    public async Task Une_reservation_en_personne_na_pas_de_lien_Teams_et_porte_ladresse_du_bureau()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+        var dispos = await client.GetFromJsonAsync<JsonNode>(DisposMode("OE", "enPersonne", bureau: "215"));
+        var debut = (string)dispos!["creneaux"]![0]!["debutUtc"]!;
+
+        var reponse = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            equipeCode = "EQUIPE_A", profilCode = "OE", bureauCode = "215", debutUtc = debut, mode = "enPersonne",
+            clientReferenceExterne = "CLI-EP1", clientNom = "Client Test", clientCourriel = "test@exemple.test",
+        });
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonNode>();
+
+        await Assert.That(reponse.StatusCode).IsEqualTo(HttpStatusCode.Created);
+        await Assert.That((string)corps!["mode"]!).IsEqualTo("enPersonne");
+        await Assert.That(corps["teamsJoinUrl"]).IsNull();
+        await Assert.That((string?)corps["bureauAssigne"]!["adresse"]).Contains("Cap-aux-Meules");
+        await Assert.That((string)corps["bureauAssigne"]!["code"]!).IsEqualTo("215");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CrenoDbContext>();
+        await Assert.That((await db.RendezVous.SingleAsync(r => r.ClientReferenceExterne == "CLI-EP1")).Mode).IsEqualTo(ModeRencontre.EnPersonne);
+    }
+
+    [Test]
+    public async Task Un_mode_non_offert_par_le_profil_est_refuse()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+
+        var suiviEnPersonne = await client.GetAsync(DisposMode("SUIVI_30", "enPersonne"));      // SUIVI_30 : virtuel seulement
+        var orientationVirtuelle = await client.GetAsync(DisposMode("ORIENTATION", "virtuel")); // ORIENTATION : en personne seulement
+        var inconnu = await client.GetAsync(DisposMode("OE", "telepathie"));
+
+        await Assert.That(suiviEnPersonne.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+        await Assert.That(orientationVirtuelle.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+        await Assert.That(inconnu.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Un_profil_a_deux_modes_est_virtuel_par_defaut_avec_lien_Teams()
+    {
+        using var factory = Creer();
+        var client = Client(factory);
+        var dispos = await client.GetFromJsonAsync<JsonNode>(DisposMode("OE", ""));
+        var debut = (string)dispos!["creneaux"]![0]!["debutUtc"]!;
+
+        var reponse = await client.PostAsJsonAsync("/api/reservations", Reservation(debut, "CLI-V1"));
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonNode>();
+
+        await Assert.That(dispos["modesPermis"]!.AsArray().Count).IsEqualTo(2);
+        await Assert.That((string)dispos["mode"]!).IsEqualTo("virtuel");
+        await Assert.That((string)corps!["mode"]!).IsEqualTo("virtuel");
+        await Assert.That((string?)corps["teamsJoinUrl"]).StartsWith("https://");
     }
 
     [Test]

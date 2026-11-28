@@ -215,7 +215,7 @@ async function annuler(evenement: Event, r: RendezVousAdmin): Promise<void> {
       <caption class="utd-sr-only">Rendez-vous de l'équipe</caption>
       <thead>
         <tr>
-          <th>Date et heure <small>(heure du bureau)</small></th><th>Profil</th><th>Bureau</th><th>Agent</th><th>Client</th><th>Statut</th>
+          <th>Date et heure <small>(heure du bureau)</small></th><th>Profil</th><th>Mode</th><th>Bureau</th><th>Agent</th><th>Client</th><th>Statut</th>
           <th v-if="equipe.estGestionnaire"><span class="utd-sr-only">Actions</span></th>
         </tr>
       </thead>
@@ -223,6 +223,7 @@ async function annuler(evenement: Event, r: RendezVousAdmin): Promise<void> {
         <tr v-for="r in rendezVousFiltres" :key="r.id">
           <td class="utd-no-wrap">{{ formatDateHeure(r.debutUtc, r.fuseauHoraire) }}</td>
           <td>{{ r.profil.nom }}</td>
+          <td class="utd-no-wrap">{{ r.mode === 'enPersonne' ? 'En personne' : 'Virtuel (Teams)' }}</td>
           <td>
             {{ r.bureauAssigne.nom }}
             <span v-if="r.estDebordement" class="utd-pastille jaune creno-pastille-ligne">Débordement depuis {{ r.bureauDemande.code }}</span>

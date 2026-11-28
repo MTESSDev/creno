@@ -10,7 +10,7 @@ public static class BureauModels
     public sealed record CibleDto(int Ordre, int BureauId, string Code, string Nom);
 
     public sealed record BureauConfigDto(
-        int BureauId, string Code, string Nom, string FuseauHoraire, string HeureOuverture, string HeureFermeture,
+        int BureauId, string Code, string Nom, string FuseauHoraire, string? Adresse, string HeureOuverture, string HeureFermeture,
         bool Configure, int? CapaciteMaxJour, int? SeuilDebordementPct, bool? Actif, IReadOnlyList<CibleDto> Debordement);
 
     public static async Task<List<BureauConfigDto>> LoadAsync(CrenoDbContext db, int equipeId, int? bureauId, CancellationToken ct)
@@ -30,7 +30,7 @@ public static class BureauModels
         {
             configs.TryGetValue(b.Id, out var c);
             return new BureauConfigDto(
-                b.Id, b.Code, b.Nom, b.FuseauHoraire, b.HeureOuverture.ToString("HH:mm"), b.HeureFermeture.ToString("HH:mm"),
+                b.Id, b.Code, b.Nom, b.FuseauHoraire, b.Adresse, b.HeureOuverture.ToString("HH:mm"), b.HeureFermeture.ToString("HH:mm"),
                 Configure: c is not null, c?.CapaciteMaxJour, c?.SeuilDebordementPct, c?.Actif, [.. parSource[b.Id]]);
         })];
     }

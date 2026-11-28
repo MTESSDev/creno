@@ -11,6 +11,8 @@ public sealed class PlannerScenario
     public string NotBefore { get; set; } = "2000-01-01T00:00:00Z";
     public int Granularity { get; set; } = 15;
     public List<string> OpenDays { get; set; } = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+    /// <summary>Jours de fermeture (jours fériés) au format <c>2026-03-09</c> : aucun créneau ces jours-là.</summary>
+    public List<string> Fermes { get; set; } = [];
     public ProfileDto Profile { get; set; } = new();
     public List<OfficeDto> Offices { get; set; } = [];
     public List<AgentDto> Agents { get; set; } = [];
@@ -37,7 +39,8 @@ public sealed class PlannerScenario
             (officeId, day) => Confirmed.GetValueOrDefault($"{officeId}@{day:yyyy-MM-dd}"),
             new ProfileInfo(Profile.Duree, Profile.Avant, Profile.Apres),
             new TimeRange(Utc(RangeStart), Utc(RangeEnd)),
-            Utc(NotBefore), Granularity, open);
+            Utc(NotBefore), Granularity, open,
+            Fermes.Count == 0 ? null : jour => Fermes.Contains($"{jour:yyyy-MM-dd}"));
     }
 
     /// <summary>Résumé lisible d'un créneau : <c>heure UTC | bureau | débordement | agents libres</c>.</summary>

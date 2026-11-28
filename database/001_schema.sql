@@ -46,6 +46,7 @@ CREATE TABLE dbo.Bureaux
     Code            nvarchar(50)  NOT NULL,
     Nom             nvarchar(200) NOT NULL,
     FuseauHoraire   nvarchar(100) NOT NULL CONSTRAINT DF_Bureaux_Fuseau DEFAULT (N'America/Toronto'),  -- identifiant IANA de l'heure de Montréal (Est) ou des Îles-de-la-Madeleine (Atlantique)
+    Adresse         nvarchar(300) NULL,   -- adresse où le client se présente (rencontre en personne) ; NULL = le bureau ne reçoit pas en personne
     HeureOuverture  time(0)       NOT NULL,
     HeureFermeture  time(0)       NOT NULL,
     Actif           bit           NOT NULL CONSTRAINT DF_Bureaux_Actif DEFAULT (1),
@@ -99,6 +100,7 @@ CREATE TABLE dbo.Profils
     DureeMinutes        int           NOT NULL,
     BufferAvantMinutes  int           NOT NULL CONSTRAINT DF_Profils_BufAvant DEFAULT (0),
     BufferApresMinutes  int           NOT NULL CONSTRAINT DF_Profils_BufApres DEFAULT (0),
+    ModesPermis         int           NOT NULL CONSTRAINT DF_Profils_Modes DEFAULT (1),  -- masque de bits : 1 = virtuel (Teams), 2 = en personne ; 3 = le client choisit
     Actif               bit           NOT NULL CONSTRAINT DF_Profils_Actif DEFAULT (1),
     CONSTRAINT FK_Profils_Equipes FOREIGN KEY (EquipeId) REFERENCES dbo.Equipes (Id),
     CONSTRAINT UQ_Profils_Equipe_Code UNIQUE (EquipeId, Code),
@@ -148,6 +150,7 @@ CREATE TABLE dbo.RendezVous
     BureauAssigneId          int              NOT NULL,
     AgentId                  int              NOT NULL,
     EstDebordement           bit              NOT NULL,
+    Mode                     int              NOT NULL CONSTRAINT DF_RendezVous_Mode DEFAULT (1),  -- 1 = virtuel (Teams), 2 = en personne au bureau assigné
     DebutUtc                 datetimeoffset(0) NOT NULL,
     FinUtc                   datetimeoffset(0) NOT NULL,
     ClientReferenceExterne   nvarchar(200)    NOT NULL,
@@ -190,4 +193,15 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RendezVous_ClientRefe
 CREATE INDEX IX_RendezVous_ClientReference
     ON dbo.RendezVous (ClientReferenceExterne)
     INCLUDE (Statut, DebutUtc);
+GO
+
+/* ───────────── Mise à niveau d'une base créée avant le mode « en personne » (sans effet sur une base neuve) ───────────── */
+IF COL_LENGTH(N'dbo.Bureaux', N'Adresse') IS NULL
+    ALTER TABLE dbo.Bureaux ADD Adresse nvarchar(300) NULL;
+GO
+IF COL_LENGTH(N'dbo.Profils', N'ModesPermis') IS NULL
+    ALTER TABLE dbo.Profils ADD ModesPermis int NOT NULL CONSTRAINT DF_Profils_Modes DEFAULT (1);
+GO
+IF COL_LENGTH(N'dbo.RendezVous', N'Mode') IS NULL
+    ALTER TABLE dbo.RendezVous ADD Mode int NOT NULL CONSTRAINT DF_RendezVous_Mode DEFAULT (1);
 GO

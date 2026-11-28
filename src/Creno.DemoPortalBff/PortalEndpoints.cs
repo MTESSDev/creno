@@ -34,7 +34,7 @@ public static class PortalEndpoints
     public sealed record LoginRequest(string? ClientId);
 
     /// <summary>Le navigateur n'envoie QUE ceci : l'identité du client (référence, nom, courriel) est ajoutée côté serveur.</summary>
-    public sealed record ReserverRequest(string? EquipeCode, string? ProfilCode, string? BureauCode, DateTimeOffset? DebutUtc);
+    public sealed record ReserverRequest(string? EquipeCode, string? ProfilCode, string? BureauCode, DateTimeOffset? DebutUtc, string? Mode = null);
 
     public static IEndpointRouteBuilder MapPortalEndpoints(this IEndpointRouteBuilder app, bool demoActive)
     {
@@ -51,7 +51,7 @@ public static class PortalEndpoints
         });
 
         creno.MapGet("/disponibilites", async (
-            string? equipeCode, string? profilCode, string? bureauCode, string? debut, string? fin,
+            string? equipeCode, string? profilCode, string? bureauCode, string? debut, string? fin, string? mode,
             IOptions<CrenoOptions> options, CrenoApiClient api, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(debut) || string.IsNullOrWhiteSpace(fin))
@@ -59,7 +59,7 @@ public static class PortalEndpoints
             if (!options.Value.EstAutorise(equipeCode, profilCode, bureauCode))
                 return Probleme(HttpStatusCode.Forbidden, "Accès refusé", "Cette combinaison équipe / profil / bureau n'est pas offerte par ce portail.");
 
-            return Relayer(await api.GetDisponibilitesAsync(equipeCode!, profilCode!, bureauCode!, debut, fin, ct));
+            return Relayer(await api.GetDisponibilitesAsync(equipeCode!, profilCode!, bureauCode!, debut, fin, mode, ct));
         });
 
         creno.MapPost("/reservations", async (
@@ -77,6 +77,7 @@ public static class PortalEndpoints
                 request.ProfilCode,
                 request.BureauCode,
                 request.DebutUtc,
+                request.Mode,
                 ClientReferenceExterne = client.FindFirstValue(ClaimTypes.NameIdentifier),
                 ClientNom = client.FindFirstValue(ClaimTypes.Name),
                 ClientCourriel = client.FindFirstValue(ClaimTypes.Email),

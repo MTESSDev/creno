@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   ApiError, createBookingApi, createHttpClient, libelleFuseau,
-  type Creneau, type ReservationResponse,
+  type Creneau, type ModeRencontre, type ReservationResponse,
 } from '@creno/shared'
 import { computed, onMounted, ref, useHost, watch } from 'vue'
 import { ajouterMois, comparerMois, jourLocal, libelleJourCourt, libelleJourLong, moisDuJour, plageDuMois } from './calendar'
@@ -23,12 +23,13 @@ const props = withDefaults(defineProps<{
   fuseauHoraire?: string
   /** Balise du titre (h1 à h6), à choisir selon la hiérarchie de titres de la page hôte. */
   tagTitre?: string
+  /** Mode de rencontre proposé au départ (`virtuel` ou `enPersonne`) ; absent : celui par défaut du profil. Le client peut en changer si le profil offre les deux. */
+  mode?: ModeRencontre
 }>(), { titre: 'Prendre rendez-vous', description: '', moisHorizon: 3, fuseauHoraire: 'America/Toronto', tagTitre: 'h2' })
 
 type Etape = 'choix' | 'confirmation' | 'confirme' | 'annule'
 
-/** Tous les rendez-vous créés par Créno sont des rencontres virtuelles (événement Outlook avec lien Teams). */
-const MODE_RENCONTRE = 'Rencontre virtuelle (Microsoft Teams)'
+const LIBELLE_VIRTUEL = 'Rencontre virtuelle (Microsoft Teams)'
 
 const host = useHost()
 const instance = Math.random().toString(36).slice(2, 8)
@@ -54,6 +55,13 @@ const bureauDemandeCode = ref(props.bureauCode)
 const jourChoisi = ref('')
 const creneauChoisi = ref<Creneau | null>(null)
 const reservation = ref<ReservationResponse | null>(null)
+
+/** Mode choisi : virtuel (lien Teams) ou en personne (adresse du bureau). Le client choisit si le profil offre les deux. */
+const modeChoisi = ref<ModeRencontre | null>(props.mode ?? null)
+const modesPermis = ref<ModeRencontre[]>([])
+const adresseBureau = ref<string | null>(null)
+const nomBureauDemande = ref('')
+const enPersonne = computed(() => modeChoisi.value === 'enPersonne')
 
 const api = computed(() => createBookingApi(createHttpClient({
   baseUrl: props.proxyBaseUrl,
@@ -88,9 +96,13 @@ async function chargerMois(cle: string): Promise<void> {
   if (depart < fin) {
     const reponse = await api.value.disponibilites({
       equipeCode: props.equipeCode, profilCode: props.profilCode, bureauCode: props.bureauCode,
-      debut: depart.toISOString(), fin: fin.toISOString(),
+      debut: depart.toISOString(), fin: fin.toISOString(), mode: modeChoisi.value ?? undefined,
     })
     dureeMinutes.value = reponse.dureeMinutes
+    modeChoisi.value = reponse.mode
+    modesPermis.value = reponse.modesPermis
+    adresseBureau.value = reponse.bureauDemande.adresse ?? null
+    nomBureauDemande.value = reponse.bureauDemande.nom
     bureauDemandeCode.value = reponse.bureauDemandeCode
     fuseauAffiche.value = reponse.bureauDemande.fuseauHoraire
     const ajout: Record<string, Creneau[]> = {}
@@ -143,7 +155,17 @@ async function initialiser(): Promise<void> {
 }
 
 onMounted(initialiser)
-watch(() => [props.proxyBaseUrl, props.equipeCode, props.profilCode, props.bureauCode, props.moisHorizon, props.fuseauHoraire], initialiser)
+watch(() => [props.proxyBaseUrl, props.equipeCode, props.profilCode, props.bureauCode, props.moisHorizon, props.fuseauHoraire, props.mode], () => {
+  modeChoisi.value = props.mode ?? null
+  void initialiser()
+})
+
+/** Le client change de mode : les disponibilités sont recalculées (en personne, le bureau demandé seul peut recevoir). */
+async function changerMode(mode: ModeRencontre): Promise<void> {
+  if (mode === modeChoisi.value) return
+  modeChoisi.value = mode
+  await initialiser()
+}
 
 async function changerMois(delta: -1 | 1): Promise<void> {
   const cible = ajouterMois(moisAffiche.value, delta)
@@ -210,6 +232,7 @@ async function confirmer(evenement: Event): Promise<void> {
   try {
     const r = await avecSpinner(evenement, () => api.value.reserver({
       equipeCode: props.equipeCode, profilCode: props.profilCode, bureauCode: props.bureauCode, debutUtc: c.debutUtc,
+      mode: modeChoisi.value ?? undefined,
     }))
     reservation.value = r
     etape.value = 'confirme'
@@ -217,7 +240,7 @@ async function confirmer(evenement: Event): Promise<void> {
       bookingId: r.bookingId, equipeCode: r.equipeCode, profilCode: r.profilCode,
       debutUtc: r.debutUtc, finUtc: r.finUtc,
       bureauAssigne: { id: r.bureauAssigne.id, code: r.bureauAssigne.code, nom: r.bureauAssigne.nom },
-      estDebordement: r.estDebordement, teamsJoinUrl: r.teamsJoinUrl,
+      estDebordement: r.estDebordement, mode: r.mode, adresse: r.bureauAssigne.adresse ?? null, teamsJoinUrl: r.teamsJoinUrl,
     })
   } catch (e) {
     const message = signaler('reservation', e)
@@ -271,8 +294,12 @@ const resumeChoix = computed(() => {
       ? `${formatHeure(debut, bureau.fuseauHoraire)} ${abreviation(bureau.fuseauHoraire, new Date(debut))} (${libelleFuseau(bureau.fuseauHoraire)})`
       : null,
     estDebordement: r?.estDebordement ?? c?.estDebordement ?? false,
+    adresse: bureau.adresse ?? adresseBureau.value,
   }
 })
+
+/** Libellé du mode retenu, affiché dans le volet d'information et à la confirmation. */
+const libelleMode = computed(() => (enPersonne.value ? 'Rencontre en personne' : LIBELLE_VIRTUEL))
 </script>
 
 <template>
@@ -287,9 +314,15 @@ const resumeChoix = computed(() => {
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
             <span>{{ dureeMinutes }} minutes</span>
           </li>
-          <li>
+          <li v-if="enPersonne">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><circle cx="12" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+            <span>
+              {{ libelleMode }}<template v-if="adresseBureau"> — {{ nomBureauDemande }}<br>{{ adresseBureau }}</template>
+            </span>
+          </li>
+          <li v-else>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2" /><path d="M15 10l6-3v10l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
-            <span>{{ MODE_RENCONTRE }}</span>
+            <span>{{ libelleMode }}</span>
           </li>
           <li>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="currentColor" stroke-width="2" /></svg>
@@ -311,6 +344,22 @@ const resumeChoix = computed(() => {
 
         <!-- Étape 1 : calendrier + heures -->
         <template v-else-if="etape === 'choix'">
+          <utd-champ-form
+            v-if="modesPermis.length > 1"
+            :key="`modes-${instance}`"
+            class="utd-boutons-selection-horizontal creno-modes"
+            format="compact"
+            libelle="Mode de rencontre"
+          >
+            <label>
+              <input type="radio" :name="`creno-mode-${instance}`" value="virtuel" :checked="modeChoisi === 'virtuel'" @change="changerMode('virtuel')">
+              <span class="option"><span class="libelle">Virtuel (Teams)</span></span>
+            </label>
+            <label>
+              <input type="radio" :name="`creno-mode-${instance}`" value="enPersonne" :checked="modeChoisi === 'enPersonne'" @change="changerMode('enPersonne')">
+              <span class="option"><span class="libelle">En personne</span></span>
+            </label>
+          </utd-champ-form>
           <template v-if="aDesCreneaux || chargementMois">
             <MonthCalendar
               :mois="moisAffiche"
@@ -348,8 +397,14 @@ const resumeChoix = computed(() => {
           <ul class="creno-resume">
             <li><strong>{{ resumeChoix.jour }}</strong></li>
             <li>{{ resumeChoix.heures }} ({{ abreviationFuseau }})<template v-if="dureeMinutes"> · {{ dureeMinutes }} minutes</template></li>
-            <li>Mode : {{ MODE_RENCONTRE }}. Le lien de la rencontre vous sera fourni dès la confirmation.</li>
-            <li>Bureau responsable : {{ resumeChoix.bureau.nom }}<template v-if="resumeChoix.heureLocaleBureau"> — heure locale du bureau : {{ resumeChoix.heureLocaleBureau }}</template></li>
+            <li v-if="enPersonne">
+              Mode : en personne.<br>
+              <strong>{{ resumeChoix.bureau.nom }}</strong><template v-if="resumeChoix.adresse"><br>{{ resumeChoix.adresse }}</template>
+            </li>
+            <template v-else>
+              <li>Mode : {{ libelleMode }}. Le lien de la rencontre vous sera fourni dès la confirmation.</li>
+              <li>Bureau responsable : {{ resumeChoix.bureau.nom }}<template v-if="resumeChoix.heureLocaleBureau"> — heure locale du bureau : {{ resumeChoix.heureLocaleBureau }}</template></li>
+            </template>
           </ul>
           <utd-avis v-if="resumeChoix.estDebordement" type="avertissement" titre="Rendez-vous dans un bureau voisin" tag-titre="h4">
             <p>
@@ -369,8 +424,13 @@ const resumeChoix = computed(() => {
         <div v-else-if="etape === 'confirme' && reservation" class="creno-confirmation">
           <utd-avis type="succes" titre="Rendez-vous confirmé" tag-titre="h3">
             <p v-if="resumeChoix"><strong>{{ resumeChoix.jour }}</strong>, {{ resumeChoix.heures }}.</p>
-            <p>Mode : {{ MODE_RENCONTRE }}.</p>
-            <p>Bureau responsable : {{ reservation.bureauAssigne.nom }}<template v-if="reservation.estDebordement"> (bureau voisin du bureau demandé)</template>.</p>
+            <template v-if="reservation.mode === 'enPersonne'">
+              <p>Mode : en personne. Présentez-vous au <strong>{{ reservation.bureauAssigne.nom }}</strong><template v-if="reservation.bureauAssigne.adresse"> :<br>{{ reservation.bureauAssigne.adresse }}</template>.</p>
+            </template>
+            <template v-else>
+              <p>Mode : {{ LIBELLE_VIRTUEL }}.</p>
+              <p>Bureau responsable : {{ reservation.bureauAssigne.nom }}<template v-if="reservation.estDebordement"> (bureau voisin du bureau demandé)</template>.</p>
+            </template>
             <p v-if="reservation.teamsJoinUrl">
               <a :href="reservation.teamsJoinUrl" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre Microsoft Teams</a>
             </p>

@@ -91,8 +91,9 @@ public sealed class GraphBookingService : IGraphBookingService
             Start = new DateTimeTimeZone { DateTime = Format(request.StartUtc), TimeZone = "UTC" },
             End = new DateTimeTimeZone { DateTime = Format(request.EndUtc), TimeZone = "UTC" },
             ShowAs = FreeBusyStatus.Busy,
-            IsOnlineMeeting = true,
-            OnlineMeetingProvider = OnlineMeetingProviderType.TeamsForBusiness,
+            IsOnlineMeeting = request.Virtuel,
+            OnlineMeetingProvider = request.Virtuel ? OnlineMeetingProviderType.TeamsForBusiness : null,
+            Location = request.Virtuel || string.IsNullOrWhiteSpace(request.Lieu) ? null : new Location { DisplayName = request.Lieu },
             TransactionId = request.TransactionId, // idempotence : un rejeu ne crée pas un second événement
         };
 

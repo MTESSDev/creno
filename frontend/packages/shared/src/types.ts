@@ -5,11 +5,16 @@
 
 // ───────────── API de réservation (/api/disponibilites, /api/reservations) ─────────────
 
+/** Façon dont se déroule un rendez-vous : à distance (Teams) ou en personne à l'adresse du bureau. */
+export type ModeRencontre = 'virtuel' | 'enPersonne'
+
 export interface BureauRef {
   id: number
   code: string
   nom: string
   fuseauHoraire: string
+  /** Adresse du bureau, fournie seulement pour une rencontre en personne. */
+  adresse?: string | null
 }
 
 export interface Creneau {
@@ -26,6 +31,10 @@ export interface DisponibilitesResponse {
   /** Bureau demandé : son fuseau est la référence d'affichage des heures. */
   bureauDemande: BureauRef
   dureeMinutes: number
+  /** Mode des créneaux retournés. */
+  mode: ModeRencontre
+  /** Modes offerts par le profil : un choix est proposé au client s'il y en a deux. */
+  modesPermis: ModeRencontre[]
   creneaux: Creneau[]
 }
 
@@ -39,6 +48,7 @@ export interface ReservationResponse {
   bureauDemande: BureauRef
   bureauAssigne: BureauRef
   estDebordement: boolean
+  mode: ModeRencontre
   teamsJoinUrl: string | null
   /** Retourné par Creno.Api ; le BFF du portail ne le relaie pas au navigateur. */
   graphEventId?: string | null
@@ -102,6 +112,7 @@ export interface RendezVousAdmin {
   finUtc: string
   statut: StatutRendezVous
   estDebordement: boolean
+  mode: ModeRencontre
   profil: RefCodeNom
   bureauDemande: RefCodeNom
   bureauAssigne: RefCodeNom
@@ -183,6 +194,8 @@ export interface Profil {
   actif: boolean
   /** Nombre d'agents affectés ; la liste se consulte page par page (`agentsDuProfil`). */
   nbAgents: number
+  /** Modes de rencontre offerts au client (un seul, ou les deux). */
+  modes: ModeRencontre[]
 }
 
 export interface ProfilCreation {
@@ -192,6 +205,7 @@ export interface ProfilCreation {
   bufferAvantMinutes: number
   bufferApresMinutes: number
   actif: boolean
+  modes: ModeRencontre[]
 }
 
 export type ProfilModification = Omit<ProfilCreation, 'code'>
@@ -213,6 +227,8 @@ export interface BureauConfig {
   code: string
   nom: string
   fuseauHoraire: string
+  /** Adresse où le client se présente pour une rencontre en personne. */
+  adresse: string | null
   heureOuverture: string
   heureFermeture: string
   configure: boolean

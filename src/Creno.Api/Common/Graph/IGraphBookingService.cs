@@ -19,7 +19,7 @@ public interface IGraphBookingService
         int intervalMinutes,
         CancellationToken ct = default);
 
-    /// <summary>Crée l'événement dans le calendrier de l'agent, avec lien Teams. Idempotent via <see cref="CreateGraphEvent.TransactionId"/>.</summary>
+    /// <summary>Crée l'événement dans le calendrier de l'agent (avec lien Teams si la rencontre est virtuelle, sinon avec le lieu). Idempotent via <see cref="CreateGraphEvent.TransactionId"/>.</summary>
     /// <exception cref="GraphUnavailableException">La création a échoué.</exception>
     Task<GraphEventResult> CreateEventAsync(CreateGraphEvent request, CancellationToken ct = default);
 
@@ -34,13 +34,17 @@ public interface IGraphBookingService
 public sealed record AgentSchedule(string Email, string? AvailabilityView, string? Error = null);
 
 /// <param name="TransactionId">Identifiant d'idempotence (identifiant du rendez-vous au format « N »).</param>
+/// <param name="Virtuel"><c>true</c> : réunion Teams ; <c>false</c> : rencontre en personne, sans lien Teams.</param>
+/// <param name="Lieu">Adresse de la rencontre en personne (champ « Lieu » de l'événement Outlook).</param>
 public sealed record CreateGraphEvent(
     string AgentEmail,
     string Subject,
     string? BodyText,
     DateTimeOffset StartUtc,
     DateTimeOffset EndUtc,
-    string TransactionId);
+    string TransactionId,
+    bool Virtuel = true,
+    string? Lieu = null);
 
 public sealed record GraphEventResult(string EventId, string? TeamsJoinUrl);
 

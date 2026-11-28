@@ -9,7 +9,7 @@ namespace Creno.Api.Common.Graph;
 /// <summary>
 /// Simulation locale de Graph, activable avec <c>Graph:UseFake=true</c> (aucun tenant requis).
 /// Les événements créés sont conservés en mémoire et rendent l'agent occupé aux requêtes suivantes ;
-/// en option, chaque agent reçoit des blocs occupés stables (dîner + une réunion par jour) pour des données réalistes.
+/// en option, chaque agent reçoit un calendrier chargé et stable (dîner, réunions, absences) pour des données réalistes.
 /// </summary>
 public sealed class FakeGraphBookingService(IOptions<GraphOptions> options, ILogger<FakeGraphBookingService> logger) : IGraphBookingService
 {
@@ -43,7 +43,7 @@ public sealed class FakeGraphBookingService(IOptions<GraphOptions> options, ILog
         var id = _byTransaction.GetOrAdd(request.TransactionId, _ => $"fake-{request.TransactionId}");
         _events[id] = new FakeEvent(id, request.AgentEmail, new TimeRange(request.StartUtc, request.EndUtc));
         logger.LogInformation("[Graph simulé] Événement {EventId} créé pour {Agent} ({Start:u}).", id, request.AgentEmail, request.StartUtc);
-        return Task.FromResult(new GraphEventResult(id, $"https://teams.fake.creno.example/join/{id}"));
+        return Task.FromResult(new GraphEventResult(id, request.Virtuel ? $"https://teams.fake.creno.example/join/{id}" : null));
     }
 
     public Task DeleteEventAsync(string agentEmail, string eventId, CancellationToken ct = default)
@@ -53,18 +53,29 @@ public sealed class FakeGraphBookingService(IOptions<GraphOptions> options, ILog
         return Task.CompletedTask;
     }
 
-    /// <summary>Dîner de 12 h à 13 h (heure de Québec) + une réunion d'une heure par jour ouvrable, une fois sur deux.</summary>
+    /// <summary>
+    /// Calendrier simulé et stable d'un agent, jour par jour (heure de Québec) : dîner d'une heure vers midi, 2 à 4 réunions de 30 à 90 minutes,
+    /// environ une journée sur huit d'absence (congé, formation) et une sur huit de demi-journée bloquée. Un agent n'est donc jamais « tout libre ».
+    /// </summary>
     private static IEnumerable<TimeRange> SimulatedBusy(string email, DateTimeOffset startUtc, DateTimeOffset endUtc)
     {
         var firstDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(startUtc, Montreal).DateTime).AddDays(-1);
         var lastDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(endUtc, Montreal).DateTime).AddDays(1);
         for (var day = firstDay; day <= lastDay; day = day.AddDays(1))
         {
-            yield return Local(day, new TimeOnly(12, 0), 60);
-
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{email.ToLowerInvariant()}|{day:yyyy-MM-dd}"));
-            if (hash[0] % 2 == 0) continue;
-            yield return Local(day, new TimeOnly(9 + hash[1] % 7, hash[2] % 2 == 0 ? 0 : 30), 60);
+
+            var tirage = hash[0] % 100;
+            if (tirage < 12) { yield return Local(day, new TimeOnly(0, 0), 24 * 60 - 1); continue; }           // absent toute la journée
+            if (tirage < 24) yield return hash[1] % 2 == 0                                                     // demi-journée bloquée
+                ? Local(day, new TimeOnly(8, 0), 270)
+                : Local(day, new TimeOnly(12, 30), 270);
+
+            yield return Local(day, new TimeOnly(11, 30).AddMinutes(hash[2] % 3 * 30), 60);                    // dîner entre 11 h 30 et 13 h 30
+
+            var reunions = 2 + hash[3] % 3;
+            for (var i = 0; i < reunions; i++)
+                yield return Local(day, new TimeOnly(8, 30).AddMinutes(hash[4 + i] % 16 * 30), 30 + hash[10 + i] % 3 * 30);
         }
     }
 

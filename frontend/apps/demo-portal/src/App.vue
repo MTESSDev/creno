@@ -14,6 +14,13 @@ const session = ref<ClientDemo | null>(null)
 const evenements = ref<Evenement[]>([])
 /** Bureau demandé : 001 est à Montréal (heure de l'Est), 215 aux Îles-de-la-Madeleine (heure de l'Atlantique). */
 const bureauDemande = ref('001')
+/** Service demandé : chaque profil offre un ou deux modes de rencontre (le widget propose le choix au client quand il y en a deux). */
+const profils = [
+  { code: 'OE', nom: 'Objectif emploi (virtuel ou en personne)' },
+  { code: 'SUIVI_30', nom: 'Suivi de 30 minutes (virtuel seulement)' },
+  { code: 'ORIENTATION', nom: 'Orientation professionnelle (en personne seulement)' },
+]
+const profilDemande = ref('OE')
 /** Recrée le widget et le sélecteur à chaque changement de session. */
 const cle = ref(0)
 
@@ -28,6 +35,8 @@ onMounted(async () => {
   clients.value = (await (await fetch('/portal-bff/demo/clients')).json()) as ClientDemo[]
   clientChoisi.value = clients.value[0]?.id ?? ''
   await chargerSession()
+  // Démonstration : un client par défaut est connecté à l'ouverture de la page (une seule fois ; « Se déconnecter » reste possible).
+  if (!session.value && clientChoisi.value) await seConnecter()
 })
 
 async function seConnecter(): Promise<void> {
@@ -92,6 +101,13 @@ function surEvenementWidget(nom: string, e: Event): void {
         </div>
 
         <h2 class="mt-32">Rendez-vous avec un conseiller</h2>
+        <utd-champ-form libelle="Service demandé" format="lg">
+          <utd-liste-deroulante largeur="lg">
+            <select v-model="profilDemande">
+              <option v-for="p in profils" :key="p.code" :value="p.code" :selected="profilDemande === p.code">{{ p.nom }}</option>
+            </select>
+          </utd-liste-deroulante>
+        </utd-champ-form>
         <utd-champ-form libelle="Bureau le plus près de chez vous" format="lg">
           <utd-liste-deroulante largeur="lg">
             <select v-model="bureauDemande">
@@ -106,10 +122,10 @@ function surEvenementWidget(nom: string, e: Event): void {
           @creno-error="surEvenementWidget('creno-error', $event)"
         >
           <creno-widget
-            :key="`widget-${cle}-${bureauDemande}`"
+            :key="`widget-${cle}-${bureauDemande}-${profilDemande}`"
             proxy-base-url="/portal-bff/creno"
             equipe-code="EQUIPE_A"
-            profil-code="OE"
+            :profil-code="profilDemande"
             :bureau-code="bureauDemande"
             tag-titre="h3"
           ></creno-widget>

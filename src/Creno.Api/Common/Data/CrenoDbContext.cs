@@ -43,6 +43,7 @@ public class CrenoDbContext(DbContextOptions<CrenoDbContext> options) : DbContex
             e.Property(x => x.Code).HasMaxLength(50);
             e.Property(x => x.Nom).HasMaxLength(200);
             e.Property(x => x.FuseauHoraire).HasMaxLength(100);
+            e.Property(x => x.Adresse).HasMaxLength(300);
             e.Property(x => x.HeureOuverture).HasColumnType("time(0)");
             e.Property(x => x.HeureFermeture).HasColumnType("time(0)");
         });
@@ -66,6 +67,7 @@ public class CrenoDbContext(DbContextOptions<CrenoDbContext> options) : DbContex
             e.HasIndex(x => new { x.EquipeId, x.Code }).IsUnique();
             e.Property(x => x.Code).HasMaxLength(50);
             e.Property(x => x.Nom).HasMaxLength(200);
+            e.Property(x => x.ModesPermis).HasConversion<int>();
         });
 
         b.Entity<Agent>(e =>
@@ -89,6 +91,7 @@ public class CrenoDbContext(DbContextOptions<CrenoDbContext> options) : DbContex
             e.Property(x => x.FinUtc).HasColumnType("datetimeoffset(0)");
             e.Property(x => x.DateCreationUtc).HasColumnType("datetimeoffset(0)").HasDefaultValueSql("SYSDATETIMEOFFSET()");
             e.Property(x => x.Statut).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Mode).HasConversion<int>();
             e.Property(x => x.ClientReferenceExterne).HasMaxLength(200);
             e.Property(x => x.ClientNom).HasMaxLength(200);
             e.Property(x => x.ClientCourriel).HasMaxLength(256);

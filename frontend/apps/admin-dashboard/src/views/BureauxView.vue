@@ -117,7 +117,7 @@ async function enregistrer(evenement: Event, b: BureauConfig): Promise<void> {
   <div :key="`bureaux-${cle}`">
     <utd-section v-for="b in bureaux" :key="b.bureauId" :titre="`${b.nom} (${b.code})`" tag-titre="h2" reduit="false" class="mt-16">
       <p>
-        Heures d'ouverture : {{ b.heureOuverture }} – {{ b.heureFermeture }}, {{ libelleFuseau(b.fuseauHoraire) }}
+        Heures d'ouverture : {{ b.heureOuverture }} – {{ b.heureFermeture }}, {{ libelleFuseau(b.fuseauHoraire) }}<template v-if="b.adresse"><br>Reçoit en personne : {{ b.adresse }}</template>
         <span class="utd-pastille creno-pastille-ligne" :class="b.configure ? 'vert' : 'jaune'">{{ b.configure ? 'Configuré' : 'Non configuré pour cette équipe' }}</span>
       </p>
 

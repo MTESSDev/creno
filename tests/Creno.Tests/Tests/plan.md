@@ -479,3 +479,27 @@ expected:
         - "2026-12-01T13:00:00Z 215 debordement=true agents=2"
         - "2026-12-01T13:30:00Z 215 debordement=true agents=2"
 ``````
+
+## Jour férié : aucun créneau ce jour-là, les autres jours restent ouverts
+
+Le lundi 2026-03-09 est fermé (jour férié) : seuls les créneaux du mardi 10 (08 h 30 locale = 12 h 30 UTC) sont proposés.
+
+``````yaml
+scenario:
+  RangeStart: "2026-03-09T13:00:00Z"
+  RangeEnd: "2026-03-10T14:00:00Z"
+  Granularity: 30
+  Fermes: ["2026-03-09"]
+  Profile: { Duree: 30 }
+  Offices:
+    - { Id: 1, Code: "001" }
+  Agents:
+    - { Id: 1, Office: 1 }
+expected:
+  verify:
+    - type: match
+      data:
+        - "2026-03-10T12:30:00Z 001 debordement=false agents=1"
+        - "2026-03-10T13:00:00Z 001 debordement=false agents=1"
+        - "2026-03-10T13:30:00Z 001 debordement=false agents=1"
+``````

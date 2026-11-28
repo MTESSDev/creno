@@ -1,5 +1,6 @@
 using Creno.Api.Common.Data;
 using Creno.Api.Common.Endpoints;
+using Creno.Api.Common.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace Creno.Api.Features.Admin.Profils;
@@ -7,7 +8,9 @@ namespace Creno.Api.Features.Admin.Profils;
 /// <summary><c>POST /api/admin/equipes/{equipeId}/profils</c> — crée un profil de l'équipe (gestionnaire).</summary>
 public sealed class CreerProfil : IEndpoint
 {
-    public sealed record Request(string? Code, string? Nom, int DureeMinutes, int BufferAvantMinutes, int BufferApresMinutes, bool? Actif);
+    /// <param name="Modes">Modes de rencontre offerts : <c>virtuel</c>, <c>enPersonne</c> ou les deux ; absent : virtuel.</param>
+    public sealed record Request(
+        string? Code, string? Nom, int DureeMinutes, int BufferAvantMinutes, int BufferApresMinutes, bool? Actif, IReadOnlyList<string>? Modes = null);
 
     public void Map(IEndpointRouteBuilder app) =>
         app.MapEquipeGroup(requireGestionnaire: true)
@@ -18,6 +21,9 @@ public sealed class CreerProfil : IEndpoint
     {
         var v = ProfilValidation.Validate(request.Nom, request.DureeMinutes, request.BufferAvantMinutes, request.BufferApresMinutes)
             .Code(nameof(Request.Code), request.Code);
+        ModeRencontre? modes = ModesRencontre.VersMasque(request.Modes);
+        if (request.Modes is not null && modes is null)
+            v.Add(nameof(Request.Modes), $"Au moins une valeur parmi : {ModesRencontre.Virtuel}, {ModesRencontre.EnPersonne}.");
         if (!v.IsValid) return v.ToResult();
 
         if (await db.Profils.AnyAsync(p => p.EquipeId == equipeId && p.Code == request.Code, ct))
@@ -31,6 +37,7 @@ public sealed class CreerProfil : IEndpoint
             DureeMinutes = request.DureeMinutes,
             BufferAvantMinutes = request.BufferAvantMinutes,
             BufferApresMinutes = request.BufferApresMinutes,
+            ModesPermis = modes ?? ModeRencontre.Virtuel,
             Actif = request.Actif ?? true,
         };
         db.Profils.Add(profil);

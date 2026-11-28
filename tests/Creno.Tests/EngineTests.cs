@@ -43,6 +43,15 @@ public class EngineTests
             SlotPlanner.Plan(scenario.ToInput()).Select(PlannerScenario.Describe).ToList()), expected);
     }
 
+    /// <summary>Jours fériés et chômés de la fonction publique québécoise (13 par année, dates calculées : Pâques, lundis).</summary>
+    [Test]
+    [MarkdownDataSource("~/Tests/{method}.md")]
+    public async Task JoursFeries(int annee, Expected expected)
+    {
+        _ = await Verify.Assert(() => Task.FromResult(
+            JoursFeriesQuebec.Annee(annee).Select(f => $"{f.Date:yyyy-MM-dd} {f.Nom}").ToList()), expected);
+    }
+
     /// <summary>Import d'agents : lecture d'une liste brute de courriels collée (« ; », lignes, champ « À » d'Outlook).</summary>
     [Test]
     [MarkdownDataSource("~/Tests/{method}.md")]

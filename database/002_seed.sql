@@ -39,10 +39,11 @@ INSERT dbo.EquipeMembres (EquipeId, EntraUserId, Role) VALUES
 /* ── Bureaux ── */
 -- Fuseaux : Montréal = heure de l'Est ; Îles-de-la-Madeleine = heure de l'Atlantique.
 -- La colonne contient l'identifiant IANA de cette heure (un identifiant technique, jamais affiché).
-INSERT dbo.Bureaux (Code, Nom, FuseauHoraire, HeureOuverture, HeureFermeture) VALUES
- (N'001', N'BSQ 001', N'America/Toronto', '08:30', '16:30'),
- (N'342', N'BSQ 342', N'America/Toronto', '08:30', '16:30'),
- (N'215', N'BSQ 215', N'America/Halifax', '08:30', '16:30');  -- Îles-de-la-Madeleine (heure de l'Atlantique)
+-- Adresses FICTIVES (démonstration).
+INSERT dbo.Bureaux (Code, Nom, FuseauHoraire, Adresse, HeureOuverture, HeureFermeture) VALUES
+ (N'001', N'BSQ 001', N'America/Toronto', N'1500, rue Sainte-Catherine Est, bureau 200, Montréal (Québec) H2L 2H4', '08:30', '16:30'),
+ (N'342', N'BSQ 342', N'America/Toronto', N'6800, boulevard Saint-Laurent, Montréal (Québec) H2S 3C9', '08:30', '16:30'),
+ (N'215', N'BSQ 215', N'America/Halifax', N'120, chemin du Quai, Cap-aux-Meules, Îles-de-la-Madeleine (Québec) G4T 1B6', '08:30', '16:30');  -- heure de l'Atlantique
 
 DECLARE @B001 int   = (SELECT Id FROM dbo.Bureaux WHERE Code = N'001');
 DECLARE @B342 int = (SELECT Id FROM dbo.Bureaux WHERE Code = N'342');
@@ -65,13 +66,14 @@ INSERT dbo.BureauDebordement (EquipeId, BureauSourceId, BureauCibleId, Ordre) VA
  (@EqB, @B215, @B001,   1), (@EqB, @B215, @B342, 2);
 
 /* ── Profils ── */
-INSERT dbo.Profils (EquipeId, Code, Nom, DureeMinutes, BufferAvantMinutes, BufferApresMinutes) VALUES
- (@EqA, N'OE',               N'Objectif emploi',             60,  5, 10),
- (@EqA, N'SUIVI_30',         N'Suivi de 30 minutes',         30,  0,  5),
- (@EqA, N'ORIENTATION',      N'Orientation professionnelle', 45,  5,  5),
- (@EqB, N'DEMANDE_AIDE',     N'Demande d''aide financière',  60, 10, 10),
- (@EqB, N'REVISION_DOSSIER', N'Révision de dossier',         30,  0, 10),
- (@EqB, N'INFO_GENERALE',    N'Information générale',        20,  0,  0);
+-- ModesPermis : 1 = virtuel (Teams), 2 = en personne, 3 = le client choisit.
+INSERT dbo.Profils (EquipeId, Code, Nom, DureeMinutes, BufferAvantMinutes, BufferApresMinutes, ModesPermis) VALUES
+ (@EqA, N'OE',               N'Objectif emploi',             60,  5, 10, 3),
+ (@EqA, N'SUIVI_30',         N'Suivi de 30 minutes',         30,  0,  5, 1),
+ (@EqA, N'ORIENTATION',      N'Orientation professionnelle', 45,  5,  5, 2),
+ (@EqB, N'DEMANDE_AIDE',     N'Demande d''aide financière',  60, 10, 10, 2),
+ (@EqB, N'REVISION_DOSSIER', N'Révision de dossier',         30,  0, 10, 1),
+ (@EqB, N'INFO_GENERALE',    N'Information générale',        20,  0,  0, 3);
 
 DECLARE @OE int = (SELECT Id FROM dbo.Profils WHERE EquipeId = @EqA AND Code = N'OE');
 DECLARE @SuiviA int = (SELECT Id FROM dbo.Profils WHERE EquipeId = @EqA AND Code = N'SUIVI_30');
@@ -131,14 +133,17 @@ INSERT @demo VALUES
 
 INSERT dbo.RendezVous
     (Id, EquipeId, ProfilId, BureauDemandeId, BureauAssigneId, AgentId, EstDebordement,
-     DebutUtc, FinUtc, ClientReferenceExterne, ClientNom, ClientCourriel, Statut, GraphEventId, TeamsJoinUrl)
+     Mode, DebutUtc, FinUtc, ClientReferenceExterne, ClientNom, ClientCourriel, Statut, GraphEventId, TeamsJoinUrl)
 SELECT
     NEWID(), d.EquipeId, d.ProfilId, d.BureauId, d.BureauId, d.AgentId, 0,
+    CASE WHEN p.ModesPermis = 2 THEN 2 ELSE 1 END,
     SWITCHOFFSET(h.Local AT TIME ZONE N'Eastern Standard Time', 0),
     SWITCHOFFSET(DATEADD(minute, d.Minutes, h.Local) AT TIME ZONE N'Eastern Standard Time', 0),
     CONCAT(N'DEMO-', d.Client), CONCAT(N'Client démo ', d.Client), CONCAT(N'client', d.Client, N'@exemple.test'),
-    N'Confirme', CONCAT(N'seed-event-', d.Client), N'https://teams.microsoft.com/l/meetup-join/seed'
+    N'Confirme', CONCAT(N'seed-event-', d.Client),
+    CASE WHEN p.ModesPermis = 2 THEN NULL ELSE N'https://teams.microsoft.com/l/meetup-join/seed' END
 FROM @demo d
+JOIN dbo.Profils p ON p.Id = d.ProfilId
 CROSS APPLY (SELECT DATEADD(second, DATEDIFF(second, CAST('00:00:00' AS time(0)), d.Heure), CAST(@jour AS datetime2(0))) AS Local) h;
 
 COMMIT TRANSACTION;

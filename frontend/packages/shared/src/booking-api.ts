@@ -1,5 +1,5 @@
 import type { HttpClient } from './http'
-import type { DisponibilitesResponse, ReservationResponse } from './types'
+import type { DisponibilitesResponse, ModeRencontre, ReservationResponse } from './types'
 
 export interface DisponibilitesQuery {
   equipeCode: string
@@ -8,6 +8,8 @@ export interface DisponibilitesQuery {
   /** Instant ISO 8601 (UTC). */
   debut: string
   fin: string
+  /** Absent : le mode par défaut du profil. */
+  mode?: ModeRencontre
 }
 
 export interface ReservationRequest {
@@ -15,6 +17,7 @@ export interface ReservationRequest {
   profilCode: string
   bureauCode: string
   debutUtc: string
+  mode?: ModeRencontre
 }
 
 /**

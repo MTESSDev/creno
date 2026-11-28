@@ -14,6 +14,7 @@ public sealed record ProfileInfo(int DureeMinutes, int BufferAvantMinutes, int B
 /// <param name="BusyByAgent">Plages occupées par agent (Graph + rendez-vous SQL). Un agent absent est considéré libre.</param>
 /// <param name="ConfirmedCount">Rendez-vous confirmés de l'équipe pour (bureau assigné, jour local).</param>
 /// <param name="Range">Plage dans laquelle le rendez-vous doit tenir entièrement.</param>
+/// <param name="EstFerme">Jours où les bureaux sont fermés même s'ils tombent un jour ouvrable (jours fériés) ; <c>null</c> : aucun.</param>
 public sealed record PlanInput(
     IReadOnlyList<OfficeInfo> Offices,
     IReadOnlyList<AgentInfo> Agents,
@@ -23,7 +24,8 @@ public sealed record PlanInput(
     TimeRange Range,
     DateTimeOffset NotBeforeUtc,
     int GranularityMinutes,
-    IReadOnlySet<DayOfWeek> OpenDays);
+    IReadOnlySet<DayOfWeek> OpenDays,
+    Func<DateOnly, bool>? EstFerme = null);
 
 /// <param name="Range">Plage du rendez-vous lui-même (sans les buffers).</param>
 /// <param name="EstDebordement">Vrai si le bureau retenu n'est pas le bureau demandé.</param>
@@ -58,7 +60,7 @@ public static class SlotPlanner
             var lastDay = TimeZones.LocalDay(input.Range.End, office.TimeZone);
             for (var day = TimeZones.LocalDay(input.Range.Start, office.TimeZone); day <= lastDay; day = day.AddDays(1))
             {
-                if (!input.OpenDays.Contains(day.DayOfWeek)) continue;
+                if (!input.OpenDays.Contains(day.DayOfWeek) || input.EstFerme?.Invoke(day) == true) continue;
 
                 // Bureau au seuil de débordement ce jour-là : on passe au bureau suivant.
                 var confirmes = input.ConfirmedCount(office.BureauId, day);

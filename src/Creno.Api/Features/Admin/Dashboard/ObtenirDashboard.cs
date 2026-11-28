@@ -25,7 +25,7 @@ public sealed class ObtenirDashboard : IEndpoint
     public sealed record RefDto(int Id, string Code, string Nom);
 
     public sealed record RendezVousDto(
-        Guid Id, DateTimeOffset DebutUtc, DateTimeOffset FinUtc, string Statut, bool EstDebordement,
+        Guid Id, DateTimeOffset DebutUtc, DateTimeOffset FinUtc, string Statut, bool EstDebordement, string Mode,
         RefDto Profil, RefDto BureauDemande, RefDto BureauAssigne, string FuseauHoraire,
         int AgentId, string AgentNom, string ClientReferenceExterne, string ClientNom, string ClientCourriel);
 
@@ -88,7 +88,7 @@ public sealed class ObtenirDashboard : IEndpoint
         var rendezVous = rdvRows
             .Where(x => x.r.DebutUtc >= debut && x.r.DebutUtc < fin)
             .Select(x => new RendezVousDto(
-                x.r.Id, x.r.DebutUtc, x.r.FinUtc, x.r.Statut.ToString(), x.r.EstDebordement,
+                x.r.Id, x.r.DebutUtc, x.r.FinUtc, x.r.Statut.ToString(), x.r.EstDebordement, ModesRencontre.Texte(x.r.Mode),
                 new RefDto(x.p.Id, x.p.Code, x.p.Nom),
                 new RefDto(x.bd.Id, x.bd.Code, x.bd.Nom),
                 new RefDto(x.ba.Id, x.ba.Code, x.ba.Nom), x.ba.FuseauHoraire,

@@ -1,6 +1,6 @@
 # Extraire courriels
 
-> C# : [EngineTests.cs:48](../EngineTests.cs#L48) <!-- mdat:EngineTests.cs#EngineTests.ExtraireCourriels -->
+> C# : [EngineTests.cs:57](../EngineTests.cs#L57) <!-- mdat:EngineTests.cs#EngineTests.ExtraireCourriels -->
 
 Lecture d'une liste brute collée : séparateur « ; » ou fin de ligne, noms affichés ignorés (copie du champ « À » d'Outlook comprise),
 courriels distincts sans égard à la casse. La virgule ne sépare pas deux entrées (elle sépare « nom, prénom »).

@@ -19,15 +19,17 @@ public sealed class CreerReservation : IEndpoint
 
     public sealed record Request(
         string? EquipeCode, string? ProfilCode, string? BureauCode, DateTimeOffset? DebutUtc,
-        string? ClientReferenceExterne, string? ClientNom, string? ClientCourriel);
+        string? ClientReferenceExterne, string? ClientNom, string? ClientCourriel, string? Mode = null);
 
-    public sealed record BureauDto(int Id, string Code, string Nom, string FuseauHoraire);
+    /// <param name="Adresse">Adresse du bureau, retournée seulement pour une rencontre en personne.</param>
+    public sealed record BureauDto(int Id, string Code, string Nom, string FuseauHoraire, string? Adresse = null);
 
+    /// <param name="Mode"><c>virtuel</c> (lien Teams) ou <c>enPersonne</c> (adresse du bureau assigné).</param>
     public sealed record Response(
         Guid BookingId, string Statut, string EquipeCode, string ProfilCode,
         DateTimeOffset DebutUtc, DateTimeOffset FinUtc,
         BureauDto BureauDemande, BureauDto BureauAssigne, bool EstDebordement,
-        string? TeamsJoinUrl, string? GraphEventId);
+        string Mode, string? TeamsJoinUrl, string? GraphEventId);
 
     public void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/api/reservations", HandleAsync)
@@ -47,6 +49,9 @@ public sealed class CreerReservation : IEndpoint
             .Required(nameof(Request.ClientReferenceExterne), request.ClientReferenceExterne)
             .Required(nameof(Request.ClientNom), request.ClientNom)
             .Email(nameof(Request.ClientCourriel), request.ClientCourriel);
+        if (!ModesRencontre.TryParse(request.Mode, ModeRencontre.Virtuel, out var requestedMode))
+            v.Add(nameof(Request.Mode), $"Valeurs permises : {ModesRencontre.Virtuel}, {ModesRencontre.EnPersonne}.");
+        ModeRencontre? mode = string.IsNullOrWhiteSpace(request.Mode) ? null : requestedMode;
         if (request.DebutUtc is null) v.Add(nameof(Request.DebutUtc), "Valeur obligatoire (date ISO 8601).");
         if (!v.IsValid) return v.ToResult();
 
@@ -62,7 +67,7 @@ public sealed class CreerReservation : IEndpoint
         for (var replan = 0; replan < MaxReplans && rdv is null; replan++)
         {
             plan = await availability.PlanSlotAsync(
-                request.EquipeCode!, request.ProfilCode!, request.BureauCode!, start, excluded, ct);
+                request.EquipeCode!, request.ProfilCode!, request.BureauCode!, start, mode, excluded, ct);
             slot = plan.Slots.FirstOrDefault(s => s.Range.Start == start)
                 ?? throw DomainProblemException.Conflict("Ce créneau n'est plus disponible.");
 
@@ -77,6 +82,7 @@ public sealed class CreerReservation : IEndpoint
                     BureauAssigneId = slot.Office.BureauId,
                     AgentId = agent.AgentId,
                     EstDebordement = slot.EstDebordement,
+                    Mode = plan.Mode,
                     DebutUtc = slot.Range.Start,
                     FinUtc = slot.Range.End,
                     ClientReferenceExterne = request.ClientReferenceExterne!.Trim(),
@@ -97,6 +103,8 @@ public sealed class CreerReservation : IEndpoint
             throw DomainProblemException.Conflict("Ce créneau vient d'être réservé. Veuillez en choisir un autre.");
 
         // Outlook / Teams. Échec => rollback SQL pour libérer le créneau tout de suite.
+        var enPersonne = plan.Mode == ModeRencontre.EnPersonne;
+        var lieu = enPersonne ? await db.Bureaux.AsNoTracking().Where(b => b.Id == rdv.BureauAssigneId).Select(b => b.Adresse).FirstAsync(ct) : null;
         var agentEmail = await db.Agents.AsNoTracking().Where(a => a.Id == rdv.AgentId).Select(a => a.EntraUserId).FirstAsync(ct);
         GraphEventResult created;
         try
@@ -104,9 +112,10 @@ public sealed class CreerReservation : IEndpoint
             created = await graph.CreateEventAsync(new CreateGraphEvent(
                 agentEmail,
                 Subject: $"{plan.Profil.Nom} — {rdv.ClientNom}",
-                BodyText: $"Rendez-vous réservé via Créno.\nClient : {rdv.ClientNom} ({rdv.ClientCourriel})\nRéférence : {rdv.ClientReferenceExterne}",
+                BodyText: $"Rendez-vous {(enPersonne ? "en personne" : "virtuel (Teams)")} réservé via Créno.\nClient : {rdv.ClientNom} ({rdv.ClientCourriel})\nRéférence : {rdv.ClientReferenceExterne}",
                 rdv.DebutUtc, rdv.FinUtc,
-                TransactionId: rdv.Id.ToString("N")), ct);
+                TransactionId: rdv.Id.ToString("N"),
+                Virtuel: !enPersonne, Lieu: lieu), ct);
         }
         catch (Exception ex)
         {
@@ -122,11 +131,13 @@ public sealed class CreerReservation : IEndpoint
             throw DomainProblemException.Conflict("La réservation a été annulée pendant son traitement.");
         }
 
-        var demande = new BureauDto(plan.BureauDemande.Id, plan.BureauDemande.Code, plan.BureauDemande.Nom, plan.BureauDemande.FuseauHoraire);
-        var assigne = new BureauDto(slot.Office.BureauId, slot.Office.Code, slot.Office.Nom, slot.Office.TimeZone.Id);
+        // En personne, le bureau assigné est toujours le bureau demandé (aucun débordement) : son adresse est celle du rendez-vous.
+        var demande = new BureauDto(plan.BureauDemande.Id, plan.BureauDemande.Code, plan.BureauDemande.Nom, plan.BureauDemande.FuseauHoraire, lieu);
+        var assigne = new BureauDto(slot.Office.BureauId, slot.Office.Code, slot.Office.Nom, slot.Office.TimeZone.Id, lieu);
         var response = new Response(
             rdv.Id, nameof(StatutRendezVous.Confirme), plan.Equipe.Code, plan.Profil.Code,
-            rdv.DebutUtc, rdv.FinUtc, demande, assigne, rdv.EstDebordement, created.TeamsJoinUrl, created.EventId);
+            rdv.DebutUtc, rdv.FinUtc, demande, assigne, rdv.EstDebordement,
+            ModesRencontre.Texte(plan.Mode), created.TeamsJoinUrl, created.EventId);
         return Results.Created($"/api/reservations/{rdv.Id}", response);
     }
 }

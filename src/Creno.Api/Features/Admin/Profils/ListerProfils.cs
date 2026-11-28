@@ -1,5 +1,6 @@
 using Creno.Api.Common.Data;
 using Creno.Api.Common.Endpoints;
+using Creno.Api.Common.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace Creno.Api.Features.Admin.Profils;
@@ -12,7 +13,8 @@ namespace Creno.Api.Features.Admin.Profils;
 public static class ProfilModels
 {
     public sealed record ProfilDto(
-        int Id, string Code, string Nom, int DureeMinutes, int BufferAvantMinutes, int BufferApresMinutes, bool Actif, int NbAgents);
+        int Id, string Code, string Nom, int DureeMinutes, int BufferAvantMinutes, int BufferApresMinutes, bool Actif, int NbAgents,
+        IReadOnlyList<string> Modes);
 
     public static async Task<List<ProfilDto>> LoadAsync(CrenoDbContext db, int equipeId, int? profilId, CancellationToken ct)
     {
@@ -28,7 +30,8 @@ public static class ProfilModels
             .ToDictionaryAsync(x => x.ProfilId, x => x.Nombre, ct);
 
         return [.. profils.Select(p => new ProfilDto(
-            p.Id, p.Code, p.Nom, p.DureeMinutes, p.BufferAvantMinutes, p.BufferApresMinutes, p.Actif, comptes.GetValueOrDefault(p.Id)))];
+            p.Id, p.Code, p.Nom, p.DureeMinutes, p.BufferAvantMinutes, p.BufferApresMinutes, p.Actif, comptes.GetValueOrDefault(p.Id),
+            ModesRencontre.Liste(p.ModesPermis)))];
     }
 }
 
